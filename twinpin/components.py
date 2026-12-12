@@ -11,7 +11,7 @@ __all__ = [
     "Led", "RGBLed", "Buzzer", "Relay", "Servo", "Motor", "Stepper", "DigitalOut", "LCD",
     "Button", "MotionSensor", "LineSensor", "DistanceSensor", "DHT", "DigitalIn",
     "AnalogIn", "Potentiometer", "LightSensor",
-    "sleep", "millis", "randint",
+    "Timer", "sleep", "millis", "randint", "map_range", "clamp",
 ]
 
 _START = time.monotonic()
@@ -32,6 +32,63 @@ def millis():
 def randint(a, b):
     """Random integer N with a <= N <= b."""
     return random.randint(a, b)
+
+
+def map_range(value, in_min, in_max, out_min, out_max):
+    """Rescale value from in_min..in_max to out_min..out_max."""
+    if in_max == in_min:
+        return float(out_min)
+    return out_min + (value - in_min) * (out_max - out_min) / (in_max - in_min)
+
+
+def clamp(value, low, high):
+    """value limited to low..high."""
+    return max(low, min(high, value))
+
+
+class Timer:
+    """ready is True once every `interval` seconds."""
+
+    def __init__(self, interval):
+        self._interval = max(0.0, float(interval))
+        self._start = time.monotonic()
+
+    @property
+    def ready(self):
+        now = time.monotonic()
+        if now - self._start < self._interval:
+            return False
+        self._start += self._interval
+        if now - self._start >= self._interval:  # fell far behind: don't fire a burst
+            self._start = now
+        return True
+
+    @property
+    def elapsed(self):
+        return time.monotonic() - self._start
+
+    @property
+    def interval(self):
+        return self._interval
+
+    @interval.setter
+    def interval(self, seconds):
+        self._interval = max(0.0, float(seconds))
+
+    def reset(self):
+        self._start = time.monotonic()
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def __repr__(self):
+        return f"Timer({self._interval:g})"
 
 
 def _pin_number(pin):
@@ -136,6 +193,14 @@ class Led(_Output):
 
     def blink(self, times=1, on_time=0.5, off_time=None):
         self._flash(times, on_time, off_time)
+
+    def pulse(self, times=1, fade_time=1.0):
+        """Fade up then down `times` times (blocking)."""
+        steps = max(1, int(fade_time * 50))
+        for _ in range(int(times)):
+            for i in list(range(steps + 1)) + list(range(steps, -1, -1)):
+                self.brightness = (i / steps) ** 2  # squared looks even to the eye
+                sleep(fade_time / steps)
 
 
 class Buzzer(_Output):

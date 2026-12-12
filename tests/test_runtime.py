@@ -5,7 +5,7 @@ import unittest
 os.environ["TWINPIN_BACKEND"] = "mock"
 os.environ["TWINPIN_HOLD"] = "0"
 
-from twinpin import Led, RGBLed  # noqa: E402
+from twinpin import Led, RGBLed, Timer, clamp, map_range  # noqa: E402
 from twinpin._backend import get_backend  # noqa: E402
 
 
@@ -36,6 +36,29 @@ class MaxPower(unittest.TestCase):
         self.assertEqual((level(21), level(22), level(23)), ("PWM 1000Hz 40%", "PWM 1000Hz 20%", "LOW"))
         self.assertEqual(rgb.red, 1.0)
         rgb.close()
+
+
+class Helpers(unittest.TestCase):
+    def test_map_range_and_clamp(self):
+        self.assertEqual(map_range(5, 0, 10, 0, 100), 50)
+        self.assertEqual(map_range(0.25, 0, 1, 180, 0), 135)
+        self.assertEqual(clamp(150, 0, 100), 100)
+        self.assertEqual(clamp(-0.5, 0, 1), 0)
+
+    def test_timer(self):
+        import time
+
+        timer = Timer(0.05)
+        self.assertFalse(timer.ready)
+        time.sleep(0.06)
+        self.assertTrue(timer.ready)
+        self.assertFalse(timer.ready)  # only once per interval
+
+    def test_pulse(self):
+        led = Led(24)
+        led.pulse(fade_time=0.02)
+        self.assertEqual(led.brightness, 0)
+        led.close()
 
 
 if __name__ == "__main__":

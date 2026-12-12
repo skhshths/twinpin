@@ -17,6 +17,7 @@ DOCS = {
         "off": "turn off",
         "toggle": "on -> off, off -> on",
         "blink": "flash `times` times, waits until done; off_time defaults to on_time",
+        "pulse": "fade smoothly up then down `times` times (each fade takes fade_time s), waits until done",
         "brightness": "0 to 1; values in between dim it (Nano: PWM pins 3, 5, 6, 9, 10, 11)",
         "is_lit": "True while it's on at any brightness",
         "max_power": "0 to 1 cap on the real output: with 0.5, on() and brightness=1 give half brightness",
@@ -127,6 +128,15 @@ DOCS = {
         "value": "True = HIGH",
         "example": "sw = DigitalIn(5, pull_up=True)\nprint(sw.value)",
     },
+    "Timer": {
+        "about": "Do something every N seconds without sleep() freezing the rest of the loop.",
+        "reset": "start counting from now again",
+        "ready": "True once each time the interval has passed - check it in your loop",
+        "elapsed": "seconds since the timer last fired (or was reset)",
+        "interval": "the interval in seconds; set it to change the speed",
+        "example": "blink = Timer(0.5)\nreport = Timer(2)\nwhile True:\n    if blink.ready:\n"
+                   "        led.toggle()\n    if report.ready:\n        print(sensor.distance_cm)",
+    },
     "AnalogIn": {
         "about": "Nano only (the Pi has no analog inputs). Reads a voltage on A0-A7.",
         "value": "0 to 1", "raw": "0 to 1023",
@@ -148,12 +158,16 @@ FUNC_DOCS = {
     "sleep": ("wait this many seconds (0.5 = half a second)", "sleep(0.5)"),
     "millis": ("milliseconds since the program started", "start = millis()\n...\nprint(millis() - start)"),
     "randint": ("random whole number from a to b, both included", "roll = randint(1, 6)"),
+    "map_range": ("rescale a number from one range to another",
+                  "servo.angle = map_range(knob.value, 0, 1, 0, 180)"),
+    "clamp": ("keep a number between low and high", "speed = clamp(speed, -1, 1)"),
 }
 
 GROUPS = [
     ("Outputs", ["Led", "RGBLed", "Buzzer", "Relay", "Servo", "Motor", "Stepper", "LCD", "DigitalOut"]),
     ("Inputs", ["Button", "MotionSensor", "LineSensor", "DistanceSensor", "DHT", "DigitalIn"]),
     ("Nano only", ["Potentiometer", "LightSensor", "AnalogIn"]),
+    ("Timing", ["Timer"]),
 ]
 
 

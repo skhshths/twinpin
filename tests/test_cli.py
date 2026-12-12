@@ -14,6 +14,33 @@ def run(*argv):
     return code, buf.getvalue()
 
 
+class Commands(unittest.TestCase):
+    def test_changelog(self):
+        from twinpin import __version__
+        from twinpin.changelog import CHANGES
+
+        self.assertEqual(CHANGES[0][0], __version__)
+        code, out = run("changelog")
+        self.assertEqual(code, 0)
+        self.assertIn("max_power", out)
+        self.assertIn("Timer", out)
+
+    def test_new(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            old = os.getcwd()
+            os.chdir(d)
+            try:
+                code, out = run("new", "lamp", "-t", "button")
+                self.assertEqual(code, 0)
+                self.assertIn("Button(2)", open("lamp.py").read())
+                self.assertEqual(run("new", "lamp")[0], 1)  # won't overwrite
+            finally:
+                os.chdir(old)
+
+
 class Help(unittest.TestCase):
     def test_every_part_is_documented(self):
         for cls, spec in COMPONENTS.items():

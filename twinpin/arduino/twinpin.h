@@ -93,7 +93,14 @@ inline float round_to(float x, long digits) {
   return py_round(x * m) / m;
 }
 
-inline unsigned long seconds_to_ms(float s) { return (unsigned long)(s * 1000.0f + 0.5f); }
+inline unsigned long seconds_to_ms(float s) { return s <= 0 ? 0UL : (unsigned long)(s * 1000.0f + 0.5f); }
+
+inline float map_range(float v, float in_min, float in_max, float out_min, float out_max) {
+  if (in_max == in_min) return out_min;
+  return out_min + (v - in_min) * (out_max - out_min) / (in_max - in_min);
+}
+inline long clamp(long v, long lo, long hi) { return v < lo ? lo : (v > hi ? hi : v); }
+inline float clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 inline float clamp01(float v) { return v < 0 ? 0.0f : (v > 1 ? 1.0f : v); }
 
@@ -162,6 +169,18 @@ class Led {
       sleep(on_time);
       off();
       if (i < times - 1) sleep(off_time);
+    }
+  }
+  void pulse(long times = 1, float fade_time = 1.0f) {
+    long steps = (long)(fade_time * 50);
+    if (steps < 1) steps = 1;
+    float step_s = fade_time / steps;
+    for (long n = 0; n < times; n++) {
+      for (long i = 0; i <= 2 * steps; i++) {
+        float x = (float)(i <= steps ? i : 2 * steps - i) / steps;
+        set_brightness(x * x);  // squared looks even to the eye
+        sleep(step_s);
+      }
     }
   }
 
@@ -641,6 +660,29 @@ class Potentiometer : public AnalogIn {
 class LightSensor : public AnalogIn {
  public:
   LightSensor(int pin) : AnalogIn(pin) {}
+};
+
+// ---------------------------------------------------------------- timing
+
+class Timer {
+ public:
+  Timer(float interval) : interval_ms_(seconds_to_ms(interval)) {}
+  void begin() { start_ = ::millis(); }
+  bool ready() {
+    unsigned long now = ::millis();
+    if (now - start_ < interval_ms_) return false;
+    start_ += interval_ms_;
+    if (now - start_ >= interval_ms_) start_ = now;  // fell far behind: don't fire a burst
+    return true;
+  }
+  float elapsed() { return (::millis() - start_) / 1000.0f; }
+  float interval() { return interval_ms_ / 1000.0f; }
+  void set_interval(float s) { interval_ms_ = seconds_to_ms(s); }
+  void reset() { start_ = ::millis(); }
+
+ private:
+  unsigned long interval_ms_;
+  unsigned long start_ = 0;
 };
 
 }  // namespace twinpin

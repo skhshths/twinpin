@@ -49,6 +49,8 @@ COMPONENTS = {
             "toggle": ([], VOID),
             # blocking: flash `times` times, off_time defaults to on_time
             "blink": ([("times", "1"), ("on_time", "0.5"), ("off_time", "-1")], VOID),
+            # blocking: fade up then down `times` times, each fade taking fade_time seconds
+            "pulse": ([("times", "1"), ("fade_time", "1.0")], VOID),
         },
         "props": {"is_lit": (BOOL, False), "brightness": (FLOAT, True), "max_power": (FLOAT, True)},
     },
@@ -188,6 +190,14 @@ COMPONENTS = {
         "props": {"value": (BOOL, False)},
     },
     "AnalogIn": _ANALOG_IN,
+    # -------------------------------------------------------------- timing
+    "Timer": {
+        # ready is True once every `interval` seconds, so loops never have to sleep()
+        "ctor": [("interval", None)],
+        "pins": [],
+        "methods": {"reset": ([], VOID)},
+        "props": {"ready": (BOOL, False), "elapsed": (FLOAT, False), "interval": (FLOAT, True)},
+    },
     "Potentiometer": _ANALOG_IN,
     "LightSensor": _ANALOG_IN,  # LDR in a voltage divider: higher = brighter
 }
@@ -197,6 +207,11 @@ FUNCTIONS = {
     "sleep": ([("seconds", None)], VOID),
     "millis": ([], INT),
     "randint": ([("a", None), ("b", None)], INT),  # inclusive, like random.randint
+    # rescale value from in_min..in_max to out_min..out_max (not clamped)
+    "map_range": ([("value", None), ("in_min", None), ("in_max", None),
+                   ("out_min", None), ("out_max", None)], FLOAT),
+    # value limited to low..high; the result has the arguments' type (int stays int)
+    "clamp": ([("value", None), ("low", None), ("high", None)], FLOAT),
 }
 
 PI_ONLY_KWARGS = {"nano"}

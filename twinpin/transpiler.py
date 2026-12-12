@@ -822,10 +822,16 @@ class _Transpiler:
                 self.bind([], n, "time()")
                 return FLOAT
             params, ret = FUNCTIONS[name]
-            for v in self.bind(params, n, f"{name}()"):
+            args = self.bind(params, n, f"{name}()")
+            for v in args:
                 self._num_arg(v, scope)
             if name == "randint":
                 self.uses_random = True
+            if name == "clamp":  # keeps the arguments' type, like Python's max(low, min(high, v))
+                t = None
+                for v in args:
+                    t = self.unify(t, self.etype(v, scope), v, "clamp() arguments")
+                return None if t is None else (INT if t == BOOL else t)
             return ret
         if k == "math":
             if n.keywords:
@@ -1758,6 +1764,12 @@ class _Transpiler:
         if name == "randint":
             a, b = self.bind(FUNCTIONS["randint"][0], n, "randint()")
             return f"twinpin::randint({self.e(a, scope)}, {self.e(b, scope)})", POSTFIX
+        if name == "clamp":
+            args = self.bind(FUNCTIONS["clamp"][0], n, "clamp()")
+            return self.helper("clamp", args, self.etype(n, scope), scope), POSTFIX
+        if name in FUNCTIONS:
+            args = self.bind(FUNCTIONS[name][0], n, f"{name}()")
+            return f"twinpin::{name}({', '.join(self.e(a, scope) for a in args)})", POSTFIX
         raise self.err(f"{name}() isn't supported", n)
 
     def str_obj(self, node, scope):

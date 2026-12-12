@@ -116,6 +116,11 @@ def cmd_update(a):
             done = subprocess.run(cmd, capture_output=True, text=True, cwd=str(src.parent.parent))
             if done.returncode != 0:
                 raise TwinpinError(f"reinstalling twinpin failed:\n{done.stderr.strip()}")
+            after = subprocess.run([sys.executable, "-c", "import twinpin; print(twinpin.__version__)"],
+                                   capture_output=True, text=True, cwd=str(src.parent.parent)).stdout.strip()
+            if after and after != before:
+                print(f"\nnow on twinpin {after} - what's new (tp changelog):")
+                subprocess.run([sys.executable, "-m", "twinpin", "changelog"], cwd=str(src.parent.parent))
     if a.no_arduino:
         return
     print("updating Arduino board files and libraries ...")
@@ -124,6 +129,34 @@ def cmd_update(a):
     flasher._run(["lib", "update-index"])
     flasher._run(["lib", "upgrade"])
     print("Arduino side up to date")
+
+
+def cmd_new(a):
+    from pathlib import Path
+    from .templates import TEMPLATES
+
+    if a.list or not a.name:
+        width = max(map(len, TEMPLATES))
+        for name, (about, _) in TEMPLATES.items():
+            print(f"  {name:<{width}}  {about}")
+        if not a.list:
+            print(f"\nusage: tp new NAME [-t TEMPLATE]   (default template: blink)")
+        return
+    if a.template not in TEMPLATES:
+        raise TwinpinError(f"no template called {a.template!r} (tp new --list shows them)")
+    path = Path(a.name if a.name.endswith(".py") else a.name + ".py")
+    if path.exists() and not a.force:
+        raise TwinpinError(f"{path} already exists (use --force to overwrite it)")
+    path.write_text(TEMPLATES[a.template][1], encoding="utf-8")
+    print(f"made {path} from the {a.template} template")
+    print(f"  run it on the Pi:   python3 {path}")
+    print(f"  put it on the Nano: tp flash {path}")
+
+
+def cmd_changelog(a):
+    from .changelog import show
+
+    show(all_versions=a.all)
 
 
 def cmd_setup(a):
@@ -150,6 +183,9 @@ def make_parser():
     prog = prog if prog in ("tp", "twinpin") else "twinpin"
     p = argparse.ArgumentParser(prog=prog, description="Run one Python script on a Pi or an Arduino Nano.",
                                 add_help=True)
+    from . import __version__
+
+    p.add_argument("-V", "--version", action="version", version=f"twinpin {__version__}")
     sub = p.add_subparsers(dest="command", required=True)
     p.subcommands = sub.choices
 
@@ -181,6 +217,17 @@ def make_parser():
     u.add_argument("--no-arduino", action="store_true", help="only update twinpin")
     u.add_argument("--arduino-only", action="store_true", help="only update the Arduino side")
     u.set_defaults(func=cmd_update)
+
+    n = sub.add_parser("new", help="start a new script from a template: tp new myscript -t button")
+    n.add_argument("name", nargs="?")
+    n.add_argument("-t", "--template", default="blink")
+    n.add_argument("--list", action="store_true", help="show the templates")
+    n.add_argument("-f", "--force", action="store_true", help="overwrite an existing file")
+    n.set_defaults(func=cmd_new)
+
+    c = sub.add_parser("changelog", help="what's new in each version")
+    c.add_argument("--all", action="store_true", help="every version, not just the latest few")
+    c.set_defaults(func=cmd_changelog)
 
     s = sub.add_parser("setup", help="install the board core and libraries")
     s.add_argument("--board", choices=boards, default="nano")

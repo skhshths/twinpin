@@ -16,7 +16,7 @@ from .errors import __all__ as _error_names
 from .build import BuildResult, build
 from .transpiler import TranspileError, transpile
 
-__version__ = "0.1.0"
+__version__ = "0.4.0"
 
 
 def flash(script, board=None, port=None, pinmap=None, fqbn=None, verbose=False):

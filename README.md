@@ -34,6 +34,13 @@ tp help blink              # finds it on whichever parts have it
 tp help flash              # a command's options
 ```
 
+```bash
+tp new lamp -t button      # start lamp.py from a template (tp new --list shows them all)
+tp changelog               # what's new in each version
+tp --version
+tp update                  # get the newest twinpin + update the Arduino boards and libraries
+```
+
 ## Install (on the Pi 5)
 
 ```bash
@@ -56,8 +63,8 @@ pin changes, so you can try things anywhere.
 
 | Python | Methods | Properties |
 |---|---|---|
-| `Led(pin, active_high=True)` | `on()` `off()` `toggle()` `blink(times=1, on_time=0.5, off_time=None)` | `brightness` (0–1, settable), `is_lit` |
-| `RGBLed(red, green, blue, active_high=True)` | `on()` `off()` `toggle()` `set_color(r, g, b)` | `red` `green` `blue` (0–1, settable), `is_lit` |
+| `Led(pin, active_high=True, max_power=1.0)` | `on()` `off()` `toggle()` `blink(times=1, on_time=0.5, off_time=None)` `pulse(times=1, fade_time=1.0)` | `brightness` (0–1, settable), `max_power` (0–1 cap, settable), `is_lit` |
+| `RGBLed(red, green, blue, active_high=True, max_power=1.0)` | `on()` `off()` `toggle()` `set_color(r, g, b)` | `red` `green` `blue` (0–1, settable), `max_power` (0–1 cap, settable), `is_lit` |
 | `Buzzer(pin, active_high=True)` | `on()` `off()` `toggle()` `beep(times=1, on_time=0.1, off_time=None)` `tone(frequency, duration=None)` `no_tone()` | `is_active` |
 | `Relay(pin, active_high=True)` | `on()` `off()` `toggle()` | `is_active` |
 | `Servo(pin, min_pulse_us=544, max_pulse_us=2400)` | `detach()` | `angle` (0–180, settable) |
@@ -78,7 +85,21 @@ pin changes, so you can try things anywhere.
 | `DigitalIn(pin, pull_up=False)` | | `value` |
 | `Potentiometer(pin)`, `LightSensor(pin)`, `AnalogIn(pin)` *(Nano only)* | | `value` (0–1), `raw` (0–1023) |
 
-Functions: `sleep(seconds)`, `millis()`, `randint(a, b)`.
+**Timing**
+
+| Python | Methods | Properties |
+|---|---|---|
+| `Timer(interval)` | `reset()` | `ready` (true once every `interval` seconds), `elapsed`, `interval` (settable) |
+
+```python
+blink = Timer(0.5)
+while True:
+    if blink.ready:      # no sleep(), so the loop can do other things too
+        led.toggle()
+```
+
+Functions: `sleep(seconds)`, `millis()`, `randint(a, b)`,
+`map_range(value, in_min, in_max, out_min, out_max)` (e.g. knob 0–1 → angle 0–180), `clamp(value, low, high)`.
 
 Notes:
 - `blink`, `beep`, `tone(..., duration)`, `step` and `rotate` block until they finish, on both boards.

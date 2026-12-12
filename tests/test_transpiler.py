@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from twinpin import TranspileError, build, transpile
+from twinpin.templates import TEMPLATES
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = sorted((ROOT / "examples").glob("*.py")) + [ROOT / "tests" / "kitchen_sink.py"]
@@ -21,7 +22,12 @@ def t(src, **kw):
 class Examples(unittest.TestCase):
     def test_examples_build(self):
         with tempfile.TemporaryDirectory() as out:
-            for script in SCRIPTS:
+            scripts = list(SCRIPTS)
+            for name, (_, text) in TEMPLATES.items():
+                p = Path(out) / f"template_{name}.py"
+                p.write_text(text, encoding="utf-8")
+                scripts.append(p)
+            for script in scripts:
                 with self.subTest(script=script.name):
                     r = build(script, out_dir=out)
                     self.assertTrue(r.ino_path.exists())
@@ -139,6 +145,19 @@ class Components(unittest.TestCase):
         self.assertIn("twinpin::Potentiometer p(A1);", t("p = Potentiometer('A1')\n").code)
         with self.assertRaises(TranspileError):
             t("p = LightSensor(9)\n")
+
+    def test_timer_and_helpers(self):
+        code = t("led = Led(9)\nknob = Potentiometer('A0')\nt1 = Timer(0.25)\n"
+                 "while True:\n    if t1.ready:\n        led.toggle()\n"
+                 "    led.brightness = clamp(map_range(knob.value, 0, 1, 1, 0), 0, 1)\n"
+                 "    n = clamp(millis(), 0, 100)\n").code
+        self.assertIn("twinpin::Timer t1(0.25);", code)
+        self.assertIn("if (t1.ready())", code)
+        self.assertIn("twinpin::map_range(knob.value(), 0, 1, 1, 0)", code)
+        self.assertIn("long n", code)  # clamp of whole numbers stays a whole number
+
+    def test_pulse(self):
+        self.assertIn("led.pulse(3, 0.5);", t("led = Led(9)\nled.pulse(3, fade_time=0.5)\n").code)
 
     def test_max_power(self):
         code = t("led = Led(9, max_power=0.5)\nrgb = RGBLed(3, 5, 6)\nrgb.max_power = 0.2\n").code
