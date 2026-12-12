@@ -103,6 +103,12 @@ def cmd_update(a):
         if pull.returncode != 0:
             raise TwinpinError(f"git pull failed in {src}:\n{(pull.stderr or pull.stdout).strip()}")
         new = _git(src, "rev-parse", "--short", "HEAD").stdout.strip()
+        if old != new:
+            # drop compiled files: a quick pull can leave them looking current
+            import shutil
+
+            for cache in src.rglob("__pycache__"):
+                shutil.rmtree(cache, ignore_errors=True)
         if old == new:
             print(f"twinpin {before} is already up to date ({new})")
         else:
