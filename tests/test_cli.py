@@ -37,6 +37,9 @@ class Commands(unittest.TestCase):
                 self.assertEqual(code, 0)
                 self.assertIn("Button(2)", open("lamp.py").read())
                 self.assertEqual(run("new", "lamp")[0], 1)  # won't overwrite
+                self.assertEqual(run("new")[0], 0)
+                self.assertEqual(run("new")[0], 0)
+                self.assertEqual(open("script2.py").read(), "from twinpin import *\n\n")
             finally:
                 os.chdir(old)
 

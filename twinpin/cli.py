@@ -141,20 +141,24 @@ def cmd_new(a):
     from pathlib import Path
     from .templates import TEMPLATES
 
-    if a.list or not a.name:
+    if a.list:
         width = max(map(len, TEMPLATES))
         for name, (about, _) in TEMPLATES.items():
             print(f"  {name:<{width}}  {about}")
-        if not a.list:
-            print(f"\nusage: tp new NAME [-t TEMPLATE]   (default template: blink)")
         return
     if a.template not in TEMPLATES:
         raise TwinpinError(f"no template called {a.template!r} (tp new --list shows them)")
-    path = Path(a.name if a.name.endswith(".py") else a.name + ".py")
+    if a.name:
+        path = Path(a.name if a.name.endswith(".py") else a.name + ".py")
+    else:
+        path, n = Path("script.py"), 1
+        while path.exists():
+            n += 1
+            path = Path(f"script{n}.py")
     if path.exists() and not a.force:
         raise TwinpinError(f"{path} already exists (use --force to overwrite it)")
     path.write_text(TEMPLATES[a.template][1], encoding="utf-8")
-    print(f"made {path} from the {a.template} template")
+    print(f"made {path}" + ("" if a.template == "blank" else f" from the {a.template} template"))
     print(f"  run it on the Pi:   python3 {path}")
     print(f"  put it on the Nano: tp flash {path}")
 
@@ -224,9 +228,9 @@ def make_parser():
     u.add_argument("--arduino-only", action="store_true", help="only update the Arduino side")
     u.set_defaults(func=cmd_update)
 
-    n = sub.add_parser("new", help="start a new script from a template: tp new myscript -t button")
-    n.add_argument("name", nargs="?")
-    n.add_argument("-t", "--template", default="blink")
+    n = sub.add_parser("new", help="start a new script (empty, or from a template: tp new lamp -t button)")
+    n.add_argument("name", nargs="?", help="file name (default: script.py)")
+    n.add_argument("-t", "--template", default="blank", help="see tp new --list")
     n.add_argument("--list", action="store_true", help="show the templates")
     n.add_argument("-f", "--force", action="store_true", help="overwrite an existing file")
     n.set_defaults(func=cmd_new)
