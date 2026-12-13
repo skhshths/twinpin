@@ -95,9 +95,10 @@ DOCS = {
         "wait_for_press": "wait until pressed; with timeout (seconds) returns False if it wasn't",
         "wait_for_release": "wait until let go; with timeout returns False if it wasn't",
         "is_pressed": "True while held down",
-        "was_pressed": "True once per press - use this in loops to count presses",
+        "just_pressed": "True once per press (then False until the next press) - for toggling and counting",
+        "just_released": "True once each time it's let go",
         "held_time": "seconds it has been held, 0 when released",
-        "example": "button = Button(2)\nwhile True:\n    if button.was_pressed:\n        led.toggle()",
+        "example": "button = Button(2)\nwhile True:\n    if button.just_pressed:\n        led.toggle()",
     },
     "MotionSensor": {
         "about": "A PIR motion sensor (HC-SR501). OUT on the pin, VCC to 5 V.",
@@ -256,7 +257,7 @@ def overview(st, commands):
     out += ["", st.b("Commands")]
     for n, about in commands.items():
         out.append(f"  tp {n:<13} {about}")
-    out += ["", "tp help <name> [<name> ...]   e.g.  tp help led   tp help button.was_pressed   tp help blink flash"]
+    out += ["", "tp help <name> [<name> ...]   e.g.  tp help led   tp help button.just_pressed   tp help blink flash"]
     return out
 
 

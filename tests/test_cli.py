@@ -88,9 +88,9 @@ class Help(unittest.TestCase):
         self.assertIn("blink(times=1, on_time=0.5, off_time=None)", out)
 
     def test_several_names(self):
-        code, out = run("help", "button.was_pressed", "blink", "sleep", "kill")
+        code, out = run("help", "button.just_pressed", "blink", "sleep", "kill")
         self.assertEqual(code, 0)
-        for text in ("Button.was_pressed", "Led.blink", "sleep(seconds)", "kill [-h]"):
+        for text in ("Button.just_pressed", "Led.blink", "sleep(seconds)", "kill [-h]"):
             self.assertIn(text, out)
 
     def test_member_on_many_parts(self):

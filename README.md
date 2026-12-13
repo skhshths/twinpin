@@ -78,7 +78,7 @@ pin changes, so you can try things anywhere.
 
 | Python | Methods | Properties |
 |---|---|---|
-| `Button(pin, pull_up=True)` | `wait_for_press(timeout=None)` `wait_for_release(timeout=None)` | `is_pressed`, `was_pressed` (true once per press), `held_time` (seconds) |
+| `Button(pin, pull_up=True)` | `wait_for_press(timeout=None)` `wait_for_release(timeout=None)` | `is_pressed` (true while held), `just_pressed` (true once per press), `just_released` (true once per release), `held_time` (seconds) |
 | `MotionSensor(pin)` | `wait_for_motion(timeout=None)` `wait_for_no_motion(timeout=None)` | `motion_detected` |
 | `LineSensor(pin, active_low=True)` | | `line_detected` |
 | `DistanceSensor(echo, trigger, max_distance=2.0)` | | `distance` (m), `distance_cm` |

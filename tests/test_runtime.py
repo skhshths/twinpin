@@ -38,6 +38,28 @@ class MaxPower(unittest.TestCase):
         rgb.close()
 
 
+class ButtonEdges(unittest.TestCase):
+    def test_press_and_release_once_each(self):
+        import time
+
+        from twinpin import Button
+
+        b = Button(25)  # pull-up: LOW = pressed
+        backend = get_backend()
+        self.assertFalse(b.just_pressed)
+        backend._idle[25] = 0
+        time.sleep(0.03)
+        self.assertTrue(b.just_pressed)
+        self.assertFalse(b.just_pressed)
+        self.assertFalse(b.just_released)
+        backend._idle[25] = 1
+        time.sleep(0.03)
+        self.assertTrue(b.just_released)
+        self.assertFalse(b.just_released)
+        self.assertFalse(b.was_pressed)
+        b.close()
+
+
 class Helpers(unittest.TestCase):
     def test_map_range_and_clamp(self):
         self.assertEqual(map_range(5, 0, 10, 0, 100), 50)

@@ -275,6 +275,8 @@ class Button(_Component):
         self.pull_up = bool(pull_up)
         self._backend.claim_input(self.pin, self.pull_up)
         self._last = self._read()
+        self._press = self._release = False
+        self._changed_at = 0.0
         self._held_since = None
 
     def _read(self):
@@ -296,12 +298,27 @@ class Button(_Component):
             self._held_since = now
         return now - self._held_since
 
+    def _poll(self):
+        now, t = self._read(), time.monotonic()
+        if now != self._last and t - self._changed_at >= 0.02:  # ignore contact bounce
+            self._last, self._changed_at = now, t
+            self._press, self._release = now, not now
+
     @property
-    def was_pressed(self):
-        now = self._read()
-        pressed = now and not self._last
-        self._last = now
-        return pressed
+    def just_pressed(self):
+        """True once per press."""
+        self._poll()
+        hit, self._press = self._press, False
+        return hit
+
+    @property
+    def just_released(self):
+        """True once per release."""
+        self._poll()
+        hit, self._release = self._release, False
+        return hit
+
+    was_pressed = just_pressed  # old name
 
     def _wait(self, want, timeout):
         deadline = None if timeout is None or timeout < 0 else time.monotonic() + timeout
@@ -309,7 +326,8 @@ class Button(_Component):
             if deadline is not None and time.monotonic() >= deadline:
                 return False
             time.sleep(_POLL_S)
-        self._last = want
+        self._last, self._changed_at = want, time.monotonic()
+        self._press = self._release = False
         return True
 
     def wait_for_press(self, timeout=None):

@@ -150,7 +150,8 @@ COMPONENTS = {
         },
         # was_pressed: True once per press (edge since the last time it was read)
         # held_time: seconds the button has been held down (0 when released)
-        "props": {"is_pressed": (BOOL, False), "was_pressed": (BOOL, False),
+        "props": {"is_pressed": (BOOL, False), "just_pressed": (BOOL, False),
+                  "just_released": (BOOL, False),
                   "held_time": (FLOAT, False)},
     },
     "MotionSensor": {  # PIR such as HC-SR501: output goes HIGH on motion

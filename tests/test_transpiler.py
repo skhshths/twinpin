@@ -159,6 +159,12 @@ class Components(unittest.TestCase):
     def test_pulse(self):
         self.assertIn("led.pulse(3, 0.5);", t("led = Led(9)\nled.pulse(3, fade_time=0.5)\n").code)
 
+    def test_button_edges(self):
+        code = t("b = Button(2)\nwhile True:\n    if b.just_pressed:\n        pass\n"
+                 "    if b.just_released:\n        pass\n    if b.was_pressed:\n        pass\n").code
+        self.assertIn("b.just_released()", code)
+        self.assertEqual(code.count("b.just_pressed()"), 2)  # was_pressed is the old name
+
     def test_max_power(self):
         code = t("led = Led(9, max_power=0.5)\nrgb = RGBLed(3, 5, 6)\nrgb.max_power = 0.2\n").code
         self.assertIn("twinpin::Led led(9, true, 0.5);", code)

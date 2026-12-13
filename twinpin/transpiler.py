@@ -228,6 +228,9 @@ class _Transpiler:
             tree = ast.parse(self.source, self.filename)
         except SyntaxError as e:
             raise TranspileError(f"syntax error: {e.msg}", e, self.filename) from None
+        for node in ast.walk(tree):  # old names still work
+            if isinstance(node, ast.Attribute) and node.attr == "was_pressed":
+                node.attr = "just_pressed"
         self._read_comments()
         self._attach(tree.body, 0)
         self._collect(tree.body)

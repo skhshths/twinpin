@@ -481,16 +481,19 @@ class Button {
     last_ = is_pressed();
   }
   bool is_pressed() { return (digitalRead(pin_) == LOW) == pull_up_; }
-  bool was_pressed() {
-    bool now = is_pressed();
-    unsigned long t = ::millis();
-    if (now != last_ && t - changed_at_ >= 20) {
-      changed_at_ = t;
-      last_ = now;
-      return now;
-    }
-    return false;
+  bool just_pressed() {
+    poll_();
+    bool hit = press_;
+    press_ = false;
+    return hit;
   }
+  bool just_released() {
+    poll_();
+    bool hit = release_;
+    release_ = false;
+    return hit;
+  }
+  bool was_pressed() { return just_pressed(); }  // old name
   bool wait_for_press(float timeout = -1.0f) { return wait_(true, timeout); }
   bool wait_for_release(float timeout = -1.0f) { return wait_(false, timeout); }
   float held_time() {
@@ -500,6 +503,16 @@ class Button {
   }
 
  private:
+  void poll_() {
+    bool now = is_pressed();
+    unsigned long t = ::millis();
+    if (now != last_ && t - changed_at_ >= 20) {  // ignore contact bounce
+      changed_at_ = t;
+      last_ = now;
+      press_ = now;
+      release_ = !now;
+    }
+  }
   bool wait_(bool pressed, float timeout) {
     unsigned long start = ::millis();
     while (is_pressed() != pressed) {
@@ -508,11 +521,14 @@ class Button {
     }
     last_ = pressed;
     changed_at_ = ::millis();
+    press_ = release_ = false;
     return true;
   }
   int pin_;
   bool pull_up_;
   bool last_ = false;
+  bool press_ = false;
+  bool release_ = false;
   unsigned long changed_at_ = 0;
   bool holding_ = false;
   unsigned long held_since_ = 0;

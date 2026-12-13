@@ -7,7 +7,7 @@ button = Button(26, nano=2)
 motor.rpm = 12
 
 while True:
-    if button.was_pressed:
+    if button.just_pressed:
         motor.rotate(90)
         print("position:", motor.position)
     if button.held_time > 1.5:
