@@ -44,6 +44,28 @@ class Commands(unittest.TestCase):
                 os.chdir(old)
 
 
+class FlashLast(unittest.TestCase):
+    def test_remembers_last_script(self):
+        import os
+        import tempfile
+        from unittest import mock
+
+        from twinpin import cli
+
+        with tempfile.TemporaryDirectory() as d:
+            script = os.path.join(d, "lamp.py")
+            open(script, "w").write("from twinpin import *\nled = Led(13)\nled.on()\n")
+            with mock.patch.dict(os.environ, {"TWINPIN_STATE": os.path.join(d, "s", "last.json")}), \
+                    mock.patch.object(cli.flasher, "detect", return_value=("COM9", "nano")), \
+                    mock.patch.object(cli.flasher, "flash", return_value={"port": "COM9"}) as fl:
+                self.assertEqual(run("flash")[0], 1)  # nothing flashed yet
+                self.assertEqual(run("flash", script, "--pin", "17=13")[0], 0)
+                code, out = run("flash")
+                self.assertEqual(code, 0)
+                self.assertIn("the last one you flashed", out)
+                self.assertEqual(fl.call_count, 2)
+
+
 class Help(unittest.TestCase):
     def test_every_part_is_documented(self):
         for cls, spec in COMPONENTS.items():

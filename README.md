@@ -152,6 +152,7 @@ a clear `file.py:line: ...` error rather than a broken sketch.
 ```bash
 twinpin ports                     # what's plugged in
 twinpin flash blink.py            # auto-detects port and board
+twinpin flash                     # the last script you flashed, again (same --pin options too)
 twinpin flash blink.py --monitor  # then show print() output
 twinpin flash blink.py --board every --port /dev/ttyACM0
 twinpin kill                      # stop the Nano's program (flashes an empty sketch)

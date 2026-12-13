@@ -8,6 +8,7 @@ CHANGES = [
         ("map_range", "map_range(value, 0, 1, 0, 180)", "rescale a number from one range to another"),
         ("clamp", "clamp(value, low, high)", "keep a number between low and high"),
         ("tp new", "tp new [NAME] [-t TEMPLATE]", "make an empty script, or one from a template (tp new --list)"),
+        ("tp flash", "tp flash", "no file given: flashes the last script you flashed again"),
         ("tp changelog", "tp changelog [--all]", "this list"),
         ("tp --version", "tp --version", "show which twinpin you have"),
     ]),

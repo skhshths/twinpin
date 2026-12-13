@@ -32,7 +32,54 @@ def cmd_build(a):
     print(result.ino_path)
 
 
+def _state_file():
+    import os
+    from pathlib import Path
+
+    if os.environ.get("TWINPIN_STATE"):
+        return Path(os.environ["TWINPIN_STATE"])
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA", Path.home()))
+    else:
+        base = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state"))
+    return base / "twinpin" / "last_flash.json"
+
+
+def _last_flash():
+    import json
+
+    try:
+        return json.loads(_state_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _remember_flash(script, pins):
+    import json
+    from pathlib import Path
+
+    f = _state_file()
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"script": str(Path(script).resolve()), "pins": pins or []}),
+                     encoding="utf-8")
+    except OSError:
+        pass  # remembering is a convenience, never a reason to fail
+
+
 def cmd_flash(a):
+    from pathlib import Path
+
+    if a.script is None:
+        last = _last_flash()
+        if not last:
+            raise TwinpinError("nothing flashed yet - give a script the first time: tp flash test.py")
+        if not Path(last["script"]).exists():
+            raise TwinpinError(f"the last flashed script is gone: {last['script']}")
+        a.script = last["script"]
+        if not a.pin:
+            a.pin = last.get("pins") or None
+        print(f"flashing {a.script} (the last one you flashed)")
     pinmap = _parse_pins(a.pin)
     from .build import build
 
@@ -46,6 +93,7 @@ def cmd_flash(a):
     _print_build(result)
     done = flasher.flash(result.sketch_dir, board=board, port=port, fqbn=a.fqbn, verbose=a.verbose)
     print(f"flashed {result.ino_path.name} to {done['port']}")
+    _remember_flash(a.script, a.pin)
     if a.monitor:
         flasher.monitor(done["port"])
 
@@ -206,8 +254,8 @@ def make_parser():
     b.add_argument("--board", choices=boards, default="nano")
     b.set_defaults(func=cmd_build)
 
-    f = sub.add_parser("flash", help="build a script and upload it to the Nano")
-    f.add_argument("script")
+    f = sub.add_parser("flash", help="build a script and upload it to the Nano (no script: the last one again)")
+    f.add_argument("script", nargs="?", help="default: the last script you flashed")
     f.add_argument("--pin", action="append", metavar="PI=NANO", help="map a Pi pin to a Nano pin")
     f.add_argument("--board", choices=boards)
     f.add_argument("--port")
