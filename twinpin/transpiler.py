@@ -207,6 +207,20 @@ class _Transpiler:
     def err(self, msg, node=None):
         return TranspileError(msg, node, self.filename)
 
+    def _deprecated(self, tree):
+        """Old names: map them to the new ones while they still work, error once removed."""
+        from . import deprecation as dep
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Attribute):
+                continue
+            for name in dep.by_attr(node.attr):
+                if dep.removed_in(name):
+                    raise self.err(dep.message(name), node)
+                self.warn(dep.message(name), node)
+                if dep.DEPRECATED[name][2]:
+                    node.attr = dep.DEPRECATED[name][2]
+
     def warn(self, msg, node=None):
         line = getattr(node, "lineno", None)
         self.warnings.append(f"{self.filename}:{line}: {msg}" if line else f"{self.filename}: {msg}")
@@ -228,9 +242,7 @@ class _Transpiler:
             tree = ast.parse(self.source, self.filename)
         except SyntaxError as e:
             raise TranspileError(f"syntax error: {e.msg}", e, self.filename) from None
-        for node in ast.walk(tree):  # old names still work
-            if isinstance(node, ast.Attribute) and node.attr == "was_pressed":
-                node.attr = "just_pressed"
+        self._deprecated(tree)
         self._read_comments()
         self._attach(tree.body, 0)
         self._collect(tree.body)

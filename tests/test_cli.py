@@ -66,6 +66,34 @@ class FlashLast(unittest.TestCase):
                 self.assertEqual(fl.call_count, 2)
 
 
+class Deprecation(unittest.TestCase):
+    def test_works_then_errors(self):
+        from unittest import mock
+
+        from twinpin import TranspileError, TwinpinError, deprecation, transpile
+        from twinpin.changelog import CHANGES
+
+        src = "from twinpin import *\nb = Button(2)\nwhile True:\n    if b.was_pressed:\n        pass\n"
+        r = transpile(src, "t.py")
+        self.assertIn("b.just_pressed()", r.code)
+        self.assertTrue(any("deprecated (since 0.4.0)" in w for w in r.warnings))
+        code, out = run("changelog", "--deprecated")
+        self.assertIn("Button.was_pressed", out)
+        self.assertIn("just_pressed", run("help", "was_pressed")[1])
+
+        later = [("0.5.0", []), ("0.4.1", [])] + CHANGES  # two updates later
+        with mock.patch.object(deprecation, "CHANGES", later):
+            self.assertEqual(deprecation.removed_in("Button.was_pressed"), "0.5.0")
+            with self.assertRaises(TranspileError) as e:
+                transpile(src, "t.py")
+            self.assertIn("deprecated in 0.4.0 and removed in 0.5.0", str(e.exception))
+            self.assertIn("just_pressed", str(e.exception))
+            with self.assertRaises(TwinpinError):
+                deprecation.check("Button.was_pressed")
+        with mock.patch.object(deprecation, "CHANGES", [("0.4.1", [])] + CHANGES):  # one update later
+            self.assertIsNone(deprecation.removed_in("Button.was_pressed"))
+
+
 class Help(unittest.TestCase):
     def test_every_part_is_documented(self):
         for cls, spec in COMPONENTS.items():

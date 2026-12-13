@@ -38,6 +38,7 @@ tp help flash              # a command's options
 tp new lamp                # empty lamp.py, ready to write in (no name: script.py)
 tp new lamp -t button      # start from a template instead (tp new --list shows them all)
 tp changelog               # what's new in each version
+tp changelog --deprecated  # old names that are going away (they work for 2 more updates)
 tp --version
 tp update                  # get the newest twinpin + update the Arduino boards and libraries
 ```

@@ -12,6 +12,7 @@ CHANGES = [
         ("just_released", "if button.just_released:", "True once each time the button is let go"),
         ("tp flash", "tp flash", "no file given: flashes the last script you flashed again"),
         ("tp changelog", "tp changelog [--all]", "this list"),
+        ("deprecations", "tp changelog --deprecated", "old features: they work for 2 more updates, then error with the fix"),
         ("tp --version", "tp --version", "show which twinpin you have"),
     ]),
     ("0.3.0", [
@@ -49,3 +50,7 @@ def show(all_versions=False, file=None):
             print(f"  {feature:<{width}}  {usage:<{uwidth}}  {what}", file=out)
     if not all_versions and len(CHANGES) > 3:
         print("\n(older: tp changelog --all)", file=out)
+    from .deprecation import DEPRECATED
+
+    if DEPRECATED:
+        print(f"({len(DEPRECATED)} deprecated: tp changelog --deprecated)", file=out)

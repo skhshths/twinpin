@@ -318,7 +318,12 @@ class Button(_Component):
         hit, self._release = self._release, False
         return hit
 
-    was_pressed = just_pressed  # old name
+    @property
+    def was_pressed(self):
+        from .deprecation import check
+
+        check("Button.was_pressed")
+        return self.just_pressed
 
     def _wait(self, want, timeout):
         deadline = None if timeout is None or timeout < 0 else time.monotonic() + timeout

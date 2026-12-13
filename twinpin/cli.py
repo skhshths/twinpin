@@ -214,6 +214,11 @@ def cmd_new(a):
 def cmd_changelog(a):
     from .changelog import show
 
+    if a.deprecated:
+        from .deprecation import show as show_deprecated
+
+        show_deprecated()
+        return
     show(all_versions=a.all)
 
 
@@ -285,6 +290,7 @@ def make_parser():
 
     c = sub.add_parser("changelog", help="what's new in each version")
     c.add_argument("--all", action="store_true", help="every version, not just the latest few")
+    c.add_argument("--deprecated", action="store_true", help="old features that are going away, and their fixes")
     c.set_defaults(func=cmd_changelog)
 
     s = sub.add_parser("setup", help="install the board core and libraries")

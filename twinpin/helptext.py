@@ -296,7 +296,12 @@ def show(words, commands, command_help, file=None):
     for word in words:
         hits = _resolve(word, commands)
         lines = []
-        if not hits:
+        from . import deprecation as dep
+
+        old = [n for n in dep.DEPRECATED if word.lower() in (n.lower(), n.split(".")[-1].lower())]
+        if not hits and old:
+            lines += [dep.message(n) for n in old]
+        elif not hits:
             pool = list(COMPONENTS) + list(FUNCTIONS) + list(commands) + sorted(
                 {m for c in COMPONENTS.values() for m in list(c["methods"]) + list(c["props"])})
             close = difflib.get_close_matches(word.lower(), [p.lower() for p in pool], n=3, cutoff=0.6)
