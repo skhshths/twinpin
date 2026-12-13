@@ -1,14 +1,18 @@
 """twinpin components for the Raspberry Pi. Signatures follow twinpin/spec.py."""
 
+import atexit
 import os
 import random
+import sys
+import threading
 import time
+import weakref
 
 from ._backend import MockBackend, get_backend
 from .errors import NotSupportedOnPi, TwinpinError
 
 __all__ = [
-    "Led", "RGBLed", "Buzzer", "Relay", "Servo", "Motor", "Stepper", "DigitalOut", "LCD",
+    "Led", "LedGroup", "RGBLed", "Buzzer", "Relay", "Servo", "Motor", "Stepper", "DigitalOut", "LCD",
     "Button", "MotionSensor", "LineSensor", "DistanceSensor", "DHT", "DigitalIn",
     "AnalogIn", "Potentiometer", "LightSensor",
     "Timer", "sleep", "millis", "randint", "map_range", "clamp",
@@ -177,11 +181,6 @@ class Led(_Output):
     def brightness(self):
         return self._brightness
 
-    @brightness.setter
-    def brightness(self, value):
-        self._brightness = _clamp01(value)
-        self._apply()
-
     @property
     def max_power(self):
         return self._max
@@ -191,16 +190,201 @@ class Led(_Output):
         self._max = _clamp01(value)
         self._apply()
 
-    def blink(self, times=1, on_time=0.5, off_time=None):
-        self._flash(times, on_time, off_time)
+    @brightness.setter
+    def brightness(self, value):  # also stops a blink/pulse
+        self._stop_effect()
+        self._show(value)
 
-    def pulse(self, times=1, fade_time=1.0):
-        """Fade up then down `times` times (blocking)."""
-        steps = max(1, int(fade_time * 50))
-        for _ in range(int(times)):
-            for i in list(range(steps + 1)) + list(range(steps, -1, -1)):
-                self.brightness = (i / steps) ** 2  # squared looks even to the eye
-                sleep(fade_time / steps)
+    def _show(self, value):
+        self._brightness = _clamp01(value)
+        self._apply()
+
+    def blink(self, times=None, on_time=0.5, off_time=None, background=False):
+        """Flash `times` times. background=True returns straight away (and repeats forever if times=None)."""
+        off_time = on_time if off_time is None else off_time
+        self._start_effect("blink", times, on_time, off_time, 0.0, background, wait=not background)
+
+    def pulse(self, times=None, fade_time=1.0, background=False):
+        """Fade up then down `times` times. background=True returns straight away."""
+        self._start_effect("pulse", times, fade_time, fade_time, 0.0, background, wait=not background)
+
+    # background effects ------------------------------------------------
+    _effect = None  # (stop event, thread or None)
+
+    def _start_effect(self, kind, times, a, b, delay, background, wait):
+        self._stop_effect()
+        if times is None:
+            times = None if background else 1  # None = forever
+        stop = threading.Event()
+        args = (kind, times, max(float(a), 1e-3), max(float(b), 0.0), float(delay), stop)
+        if wait:  # run here, in the caller's thread
+            self._effect = (stop, None)
+            try:
+                self._run_effect(*args)
+            finally:
+                if self._effect and self._effect[0] is stop:
+                    self._effect = None
+            return None
+        t = threading.Thread(target=self._run_effect, args=args, daemon=True, name=f"twinpin-{kind}")
+        self._effect = (stop, t)
+        _track_effect(self)
+        t.start()
+        return t
+
+    def _run_effect(self, kind, times, a, b, delay, stop):
+        t0 = time.monotonic() + delay
+        period = a + b
+        while not stop.is_set():
+            e = time.monotonic() - t0
+            if e < 0:  # staggered start
+                self._show(0.0)
+                stop.wait(min(-e, 0.01))
+                continue
+            n, ph = int(e // period), e % period
+            if times is not None and (n >= times or (kind == "blink" and n + 1 == times and ph >= a)):
+                self._show(0.0)
+                break
+            if kind == "blink":
+                level = 1.0 if ph < a else 0.0
+            else:
+                x = ph / a if ph < a else (period - ph) / b
+                level = x * x  # squared looks even to the eye
+            if level != self._brightness:
+                self._show(level)
+            stop.wait(0.01)
+        if self._effect and self._effect[0] is stop:
+            self._effect = None
+
+    def _stop_effect(self):
+        effect, self._effect = self._effect, None
+        if effect:
+            stop, t = effect
+            stop.set()
+            if t is not None and t is not threading.current_thread():
+                t.join()
+
+    def _effect_running(self):
+        effect = self._effect
+        return bool(effect) and (effect[1] is None or effect[1].is_alive())
+
+    def close(self):
+        self._stop_effect()
+        super().close()
+
+
+class LedGroup:
+    """Several Leds controlled together. stagger= makes a wave."""
+
+    def __init__(self, *leds):
+        if not leds:
+            raise TwinpinError("LedGroup needs at least one Led, like LedGroup(red, green)")
+        for led in leds:
+            if not isinstance(led, Led):
+                raise TwinpinError(f"LedGroup only takes Leds, not {type(led).__name__}")
+        self.leds = tuple(leds)
+
+    def on(self):
+        for led in self.leds:
+            led.on()
+
+    def off(self):
+        for led in self.leds:
+            led.off()
+
+    def toggle(self):
+        if self.is_lit:
+            self.off()
+        else:
+            self.on()
+
+    @property
+    def is_lit(self):
+        return any(led.is_lit for led in self.leds)
+
+    @property
+    def brightness(self):
+        return self.leds[0].brightness
+
+    @brightness.setter
+    def brightness(self, value):
+        for led in self.leds:
+            led.brightness = value
+
+    @property
+    def max_power(self):
+        return self.leds[0].max_power
+
+    @max_power.setter
+    def max_power(self, value):
+        for led in self.leds:
+            led.max_power = value
+
+    def blink(self, times=None, on_time=0.5, off_time=None, stagger=0.0, background=False):
+        off_time = on_time if off_time is None else off_time
+        self._start("blink", times, on_time, off_time, stagger, background)
+
+    def pulse(self, times=None, fade_time=1.0, stagger=0.0, background=False):
+        self._start("pulse", times, fade_time, fade_time, stagger, background)
+
+    def _start(self, kind, times, a, b, stagger, background):
+        threads = [led._start_effect(kind, times, a, b, i * stagger, background, wait=False)
+                   for i, led in enumerate(self.leds)]
+        if background:
+            return
+        try:
+            for t in threads:
+                while t.is_alive():
+                    t.join(0.05)
+        except KeyboardInterrupt:
+            for led in self.leds:
+                led._stop_effect()
+            raise
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+    def __repr__(self):
+        return f"LedGroup({', '.join(repr(led) for led in self.leds)})"
+
+
+# Like the Nano, background effects keep going after the script's last line
+# (until Ctrl+C). If the script crashed, don't wait.
+_effect_leds = weakref.WeakSet()
+_crashed = []
+
+
+def _track_effect(led):
+    if not _effect_leds and not getattr(_track_effect, "installed", False):
+        _track_effect.installed = True
+        hook = sys.excepthook
+
+        def excepthook(*exc):
+            _crashed.append(True)
+            hook(*exc)
+
+        sys.excepthook = excepthook
+        atexit.register(_finish_effects)
+    _effect_leds.add(led)
+
+
+def _finish_effects():
+    running = [led for led in list(_effect_leds) if led._effect_running()]
+    if _crashed or not running:
+        return
+    print("[twinpin] background effects still running (Ctrl+C to stop)", file=sys.stderr)
+    try:
+        while any(led._effect_running() for led in running):
+            time.sleep(0.05)
+    except KeyboardInterrupt:
+        pass
+    for led in running:
+        led._stop_effect()
 
 
 class Buzzer(_Output):

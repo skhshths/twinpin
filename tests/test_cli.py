@@ -113,7 +113,7 @@ class Help(unittest.TestCase):
         code, out = run("help", "led")
         self.assertEqual(code, 0)
         self.assertIn("Led(pin, active_high=True, max_power=1.0, nano=None)", out)
-        self.assertIn("blink(times=1, on_time=0.5, off_time=None)", out)
+        self.assertIn("blink(times=None, on_time=0.5, off_time=None, background=False)", out)
 
     def test_several_names(self):
         code, out = run("help", "button.just_pressed", "blink", "sleep", "kill")

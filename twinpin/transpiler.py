@@ -66,6 +66,7 @@ UNSUPPORTED = {
 NANO_PWM = {3, 5, 6, 9, 10, 11}
 PWM_PROPS = {"brightness", "red", "green", "blue", "speed", "max_power"}
 PWM_METHODS = {("RGBLed", "set_color"), ("Motor", "forward"), ("Motor", "backward")}
+ALWAYS_PWM_METHODS = {("Led", "pulse"), ("LedGroup", "pulse")}
 LIB_DEFINES = {"servo": "TWINPIN_USE_SERVO", "wire": "TWINPIN_USE_WIRE"}
 
 
@@ -198,6 +199,7 @@ class _Transpiler:
         self.uses_random = False
         self.pwm_used = set()
         self.uses_tone = False
+        self.uses_background = False
         self.lead = {}
         self.full_comments = {}
         self.inline_comments = {}
@@ -206,6 +208,16 @@ class _Transpiler:
 
     def err(self, msg, node=None):
         return TranspileError(msg, node, self.filename)
+
+    @staticmethod
+    def _starts_background(n):
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr in ("blink", "pulse")):
+            return False
+        for k in n.keywords:
+            if k.arg == "background":
+                return not (isinstance(k.value, ast.Constant) and k.value.value is False)
+        return len(n.args) >= 3  # passed positionally: assume it might be
 
     def _deprecated(self, tree):
         """Old names: map them to the new ones while they still work, error once removed."""
@@ -243,6 +255,7 @@ class _Transpiler:
         except SyntaxError as e:
             raise TranspileError(f"syntax error: {e.msg}", e, self.filename) from None
         self._deprecated(tree)
+        self.uses_background = any(self._starts_background(n) for n in ast.walk(tree))
         self._read_comments()
         self._attach(tree.body, 0)
         self._collect(tree.body)
@@ -963,6 +976,8 @@ class _Transpiler:
         if self.loop_stmt is not None:
             out += self.comments_for(self.loop_stmt, "")
         out.append("void loop() {")
+        if self.uses_background:
+            out.append("  twinpin::run_background();  // keep background effects going")
         out += loop_lines
         out.append("}")
 
@@ -1166,6 +1181,17 @@ class _Transpiler:
             if pname in spec["pins"]:
                 args.append(c.pins[pname][0] if pname in c.pins else "-1")
                 given.append(pname in c.pins)
+            elif param_type(param) in COMPONENTS:  # a component passed in, e.g. LedGroup(red, green)
+                want = param_type(param)
+                if v is None:
+                    args.append(default)
+                    given.append(False)
+                    continue
+                if not (isinstance(v, ast.Name) and v.id in self.components
+                        and self.components[v.id].cls == want):
+                    raise self.err(f"{c.cls}() takes {want}s, like {c.cls}(red, green)", v)
+                args.append("&" + self.cname(v.id))
+                given.append(True)
             else:
                 args.append(default if v is None else self.e(v, None))
                 given.append(v is not None)
@@ -1200,6 +1226,11 @@ class _Transpiler:
             for num in (18, 19):
                 if num in used:
                     self.warn(f"{used[num]} uses A{num - 14}, which the LCD needs for I2C (A4 = SDA, A5 = SCL)")
+        for name in list(self.pwm_used):  # a group's dimming needs PWM on each of its Leds
+            c = self.components[name]
+            if c.cls == "LedGroup":
+                self.pwm_used.discard(name)
+                self.pwm_used.update(a.id for a in c.call.args if isinstance(a, ast.Name))
         for name in sorted(self.pwm_used):
             c = self.components[name]
             for pname in self._pwm_pins(c):
@@ -1312,6 +1343,8 @@ class _Transpiler:
             ctx.depth += 1
             body = self.block(s.body, ctx, ind + "  ")
             ctx.depth -= 1
+            if self.uses_background:
+                body = [f"{ind}  twinpin::run_background();"] + body
             return [f"{ind}while ({test}) {{"] + body + [f"{ind}}}"]
         if isinstance(s, ast.For):
             return self.emit_for(s, ctx, ind)
@@ -1726,7 +1759,7 @@ class _Transpiler:
             params, _ = COMPONENTS[comp.cls]["methods"][m]
             if comp.cls == "Buzzer" and m == "tone":
                 self.uses_tone = True
-            if (comp.cls, m) in PWM_METHODS and (n.args or n.keywords):
+            if ((comp.cls, m) in PWM_METHODS and (n.args or n.keywords)) or (comp.cls, m) in ALWAYS_PWM_METHODS:
                 self.pwm_used.add(comp.name)
             args = self._args(params, self.bind(params, n, m), scope, spec_defaults=True)
             return f"{self.cname(comp.name)}.{m}({args})", POSTFIX
@@ -1765,6 +1798,8 @@ class _Transpiler:
         if name == "sleep":
             (arg,) = self.bind(FUNCTIONS["sleep"][0], n, "sleep()")
             if isinstance(arg, ast.Constant) and isinstance(arg.value, (int, float)):
+                if self.uses_background:  # delay() would freeze background effects
+                    return f"twinpin::wait_ms({round(arg.value * 1000)})", POSTFIX
                 return f"delay({round(arg.value * 1000)})", POSTFIX
             return f"twinpin::sleep({self.e(arg, scope)})", POSTFIX
         if name == "millis":

@@ -65,7 +65,8 @@ pin changes, so you can try things anywhere.
 
 | Python | Methods | Properties |
 |---|---|---|
-| `Led(pin, active_high=True, max_power=1.0)` | `on()` `off()` `toggle()` `blink(times=1, on_time=0.5, off_time=None)` `pulse(times=1, fade_time=1.0)` | `brightness` (0–1, settable), `max_power` (0–1 cap, settable), `is_lit` |
+| `Led(pin, active_high=True, max_power=1.0)` | `on()` `off()` `toggle()` `blink(times=None, on_time=0.5, off_time=None, background=False)` `pulse(times=None, fade_time=1.0, background=False)` | `brightness` (0–1, settable), `max_power` (0–1 cap, settable), `is_lit` |
+| `LedGroup(*leds)` | `on()` `off()` `toggle()` `blink(..., stagger=0, background=False)` `pulse(..., stagger=0, background=False)` | `brightness`, `max_power` (settable, all of them), `is_lit` |
 | `RGBLed(red, green, blue, active_high=True, max_power=1.0)` | `on()` `off()` `toggle()` `set_color(r, g, b)` | `red` `green` `blue` (0–1, settable), `max_power` (0–1 cap, settable), `is_lit` |
 | `Buzzer(pin, active_high=True)` | `on()` `off()` `toggle()` `beep(times=1, on_time=0.1, off_time=None)` `tone(frequency, duration=None)` `no_tone()` | `is_active` |
 | `Relay(pin, active_high=True)` | `on()` `off()` `toggle()` | `is_active` |
@@ -74,6 +75,25 @@ pin changes, so you can try things anywhere.
 | `Stepper(in1, in2, in3, in4, steps_per_rev=4096)` | `step(steps)` `rotate(degrees)` `release()` | `rpm` (settable, default 10), `position` |
 | `LCD(address=0x27, cols=16, rows=2)` | `clear()` `move_to(col, row)` `write(text)` `write_line(text, row=0)` | `backlight` (settable) |
 | `DigitalOut(pin, initial=False)` | `on()` `off()` `toggle()` | `value` (settable) |
+
+**Doing several things at once**
+
+`blink()` and `pulse()` normally wait until they're finished. With `background=True` they return
+straight away and keep going by themselves (forever, unless you pass `times`), so the rest of the
+script carries on. `on()`, `off()` or setting `brightness` stops the effect.
+
+```python
+leds = LedGroup(Led(5), Led(6), Led(9))
+leds.pulse(stagger=0.3, background=True)   # a wave: each starts 0.3 s after the one before
+
+while True:
+    if button.just_pressed:
+        leds.off()
+```
+
+On the Pi each effect runs in a thread. On the Nano the generated sketch advances them every pass of
+`loop()` and inside every `sleep()` and wait. Like the Nano, a Pi script whose last line leaves
+effects running keeps going until they finish (Ctrl+C to stop).
 
 **Inputs**
 

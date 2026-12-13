@@ -16,8 +16,10 @@ DOCS = {
         "on": "turn on (full brightness)",
         "off": "turn off",
         "toggle": "on -> off, off -> on",
-        "blink": "flash `times` times, waits until done; off_time defaults to on_time",
-        "pulse": "fade smoothly up then down `times` times (each fade takes fade_time s), waits until done",
+        "blink": "flash `times` times (default once); background=True: returns straight away, "
+                 "flashes forever unless times is given",
+        "pulse": "fade up then down `times` times, each fade taking fade_time s; "
+                 "background=True runs it while your code carries on",
         "brightness": "0 to 1; values in between dim it (Nano: PWM pins 3, 5, 6, 9, 10, 11)",
         "is_lit": "True while it's on at any brightness",
         "max_power": "0 to 1 cap on the real output: with 0.5, on() and brightness=1 give half brightness",
@@ -129,6 +131,19 @@ DOCS = {
         "value": "True = HIGH",
         "example": "sw = DigitalIn(5, pull_up=True)\nprint(sw.value)",
     },
+    "LedGroup": {
+        "about": "Control several Leds as one. stagger= starts each one a bit later, for a wave.",
+        "on": "turn them all on",
+        "off": "turn them all off (stops their effects)",
+        "toggle": "all off if any is on, otherwise all on",
+        "blink": "flash them all; stagger = seconds between each Led starting; background=True returns straight away",
+        "pulse": "fade them all up and down; stagger = seconds between each Led starting (a wave)",
+        "is_lit": "True if any of them is on",
+        "brightness": "set: all of them; read: the first one's",
+        "max_power": "set: all of them; read: the first one's",
+        "example": "leds = LedGroup(red, yellow, green)\nleds.pulse(stagger=0.3, background=True)\n"
+                   "while True:\n    if button.just_pressed:\n        leds.off()",
+    },
     "Timer": {
         "about": "Do something every N seconds without sleep() freezing the rest of the loop.",
         "reset": "start counting from now again",
@@ -165,7 +180,7 @@ FUNC_DOCS = {
 }
 
 GROUPS = [
-    ("Outputs", ["Led", "RGBLed", "Buzzer", "Relay", "Servo", "Motor", "Stepper", "LCD", "DigitalOut"]),
+    ("Outputs", ["Led", "LedGroup", "RGBLed", "Buzzer", "Relay", "Servo", "Motor", "Stepper", "LCD", "DigitalOut"]),
     ("Inputs", ["Button", "MotionSensor", "LineSensor", "DistanceSensor", "DHT", "DigitalIn"]),
     ("Nano only", ["Potentiometer", "LightSensor", "AnalogIn"]),
     ("Timing", ["Timer"]),
@@ -207,7 +222,7 @@ def component_help(cls, st, only=None):
     spec, docs = COMPONENTS[cls], DOCS.get(cls, {})
     out = []
     if only is None:
-        out.append(st.b(_sig(cls, spec["ctor"], nano=bool(spec["pins"]))))
+        out.append(st.b(spec.get("sig") or _sig(cls, spec["ctor"], nano=bool(spec["pins"]))))
         if docs.get("about"):
             out.append(f"  {docs['about']}")
         if spec["pins"]:

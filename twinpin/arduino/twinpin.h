@@ -22,10 +22,6 @@ namespace twinpin {
 
 // ---------------------------------------------------------------- helpers
 
-inline void sleep(float seconds) {
-  if (seconds > 0) delay((unsigned long)(seconds * 1000.0f + 0.5f));
-}
-
 inline long randint(long a, long b) { return random(a, b + 1); }
 inline float random01() { return random(0, 1000000L) / 1000000.0f; }
 inline float uniform(float a, float b) { return a + (b - a) * random01(); }
@@ -116,12 +112,53 @@ inline void level_write(int pin, float v, bool active_high, bool& pwm) {
   }
 }
 
+// ----------------------------------------------------- background effects
+// Anything that animates on its own (led.pulse(background=True)) registers here.
+// run_background() advances them; it runs every pass of loop(), inside sleep()
+// and inside every wait, so effects keep going whatever the script is doing.
+
+class Effect {
+ public:
+  virtual bool tick(unsigned long now) = 0;  // false once finished
+};
+
+const uint8_t MAX_EFFECTS = 16;
+static Effect* effects_[MAX_EFFECTS] = {};
+
+inline void effect_add(Effect* e) {
+  for (uint8_t i = 0; i < MAX_EFFECTS; i++) if (effects_[i] == e) return;
+  for (uint8_t i = 0; i < MAX_EFFECTS; i++) if (!effects_[i]) { effects_[i] = e; return; }
+}
+inline void effect_remove(Effect* e) {
+  for (uint8_t i = 0; i < MAX_EFFECTS; i++) if (effects_[i] == e) effects_[i] = nullptr;
+}
+inline bool effects_running() {
+  for (uint8_t i = 0; i < MAX_EFFECTS; i++) if (effects_[i]) return true;
+  return false;
+}
+inline void run_background() {
+  unsigned long now = ::millis();
+  for (uint8_t i = 0; i < MAX_EFFECTS; i++) {
+    Effect* e = effects_[i];
+    if (e && !e->tick(now) && effects_[i] == e) effects_[i] = nullptr;
+  }
+}
+
+// delay() that keeps background effects running
+inline void wait_ms(unsigned long ms) {
+  unsigned long start = ::millis();
+  if (!effects_running()) { delay(ms); return; }
+  while (::millis() - start < ms) run_background();
+}
+
+inline void sleep(float seconds) { if (seconds > 0) wait_ms(seconds_to_ms(seconds)); }
+
 // poll until the pin reads `level`; false on timeout (seconds, -1 = forever)
 inline bool wait_level(int pin, int level, float timeout) {
   unsigned long start = ::millis();
   while (digitalRead(pin) != level) {
     if (timeout >= 0 && ::millis() - start >= seconds_to_ms(timeout)) return false;
-    delay(5);
+    wait_ms(5);
   }
   return true;
 }
@@ -143,7 +180,9 @@ class DigitalOut {
   bool value_;
 };
 
-class Led {
+const uint8_t FX_NONE = 0, FX_BLINK = 1, FX_PULSE = 2;
+
+class Led : public Effect {
  public:
   Led(int pin, bool active_high = true, float max_power = 1.0f)
       : pin_(pin), active_high_(active_high), max_(clamp01(max_power)) {}
@@ -153,43 +192,118 @@ class Led {
   void toggle() { set_brightness(level_ > 0.0f ? 0.0f : 1.0f); }
   bool is_lit() { return level_ * max_ > 0.0f; }
   float brightness() { return level_; }
-  void set_brightness(float v) {
-    level_ = clamp01(v);
-    level_write(pin_, level_ * max_, active_high_, pwm_);
+  void set_brightness(float v) {  // also stops a blink/pulse
+    stop_effect();
+    show_(v);
   }
   float max_power() { return max_; }
   void set_max_power(float v) {
     max_ = clamp01(v);
-    set_brightness(level_);
+    level_write(pin_, level_ * max_, active_high_, pwm_);
   }
-  void blink(long times = 1, float on_time = 0.5f, float off_time = -1.0f) {
+  void blink(long times = -1, float on_time = 0.5f, float off_time = -1.0f, bool background = false) {
     if (off_time < 0) off_time = on_time;
-    for (long i = 0; i < times; i++) {
-      on();
-      sleep(on_time);
-      off();
-      if (i < times - 1) sleep(off_time);
-    }
+    start_effect(FX_BLINK, times, seconds_to_ms(on_time), seconds_to_ms(off_time), 0, background, !background);
   }
-  void pulse(long times = 1, float fade_time = 1.0f) {
-    long steps = (long)(fade_time * 50);
-    if (steps < 1) steps = 1;
-    float step_s = fade_time / steps;
-    for (long n = 0; n < times; n++) {
-      for (long i = 0; i <= 2 * steps; i++) {
-        float x = (float)(i <= steps ? i : 2 * steps - i) / steps;
-        set_brightness(x * x);  // squared looks even to the eye
-        sleep(step_s);
-      }
+  void pulse(long times = -1, float fade_time = 1.0f, bool background = false) {
+    unsigned long f = seconds_to_ms(fade_time);
+    start_effect(FX_PULSE, times, f, f, 0, background, !background);
+  }
+
+  // used by blink/pulse and LedGroup. times < 0 means "not given": once, or forever in the background
+  void start_effect(uint8_t kind, long times, unsigned long a, unsigned long b, unsigned long delay_ms,
+                    bool background, bool wait) {
+    stop_effect();
+    kind_ = kind;
+    times_ = times >= 0 ? times : (background ? -1 : 1);
+    a_ = a ? a : 1;
+    b_ = b;
+    t0_ = ::millis() + delay_ms;
+    effect_add(this);
+    if (wait) while (kind_ != FX_NONE) run_background();
+  }
+  void stop_effect() {
+    if (kind_ != FX_NONE) { kind_ = FX_NONE; effect_remove(this); }
+  }
+  bool effect_running() { return kind_ != FX_NONE; }
+  bool tick(unsigned long now) override {
+    if (kind_ == FX_NONE) return false;
+    if ((long)(now - t0_) < 0) { show_(0.0f); return true; }  // staggered start
+    unsigned long e = now - t0_, period = a_ + b_, n = e / period, ph = e % period;
+    bool done = times_ >= 0 && (n >= (unsigned long)times_ ||
+                                (kind_ == FX_BLINK && n + 1 == (unsigned long)times_ && ph >= a_));
+    if (done) { kind_ = FX_NONE; show_(0.0f); return false; }
+    if (kind_ == FX_BLINK) {
+      show_(ph < a_ ? 1.0f : 0.0f);
+    } else {
+      float x = ph < a_ ? (float)ph / a_ : (float)(period - ph) / b_;
+      show_(x * x);  // squared looks even to the eye
     }
+    return true;
   }
 
  private:
+  void show_(float v) {
+    v = clamp01(v);
+    if (v == level_ && written_) return;
+    level_ = v;
+    written_ = true;
+    level_write(pin_, level_ * max_, active_high_, pwm_);
+  }
   int pin_;
   bool active_high_;
   float max_;
   float level_ = 0.0f;
   bool pwm_ = false;
+  bool written_ = false;
+  uint8_t kind_ = FX_NONE;
+  long times_ = 0;
+  unsigned long a_ = 1, b_ = 0, t0_ = 0;
+};
+
+class LedGroup {
+ public:
+  LedGroup(Led* a, Led* b = nullptr, Led* c = nullptr, Led* d = nullptr,
+           Led* e = nullptr, Led* f = nullptr, Led* g = nullptr, Led* h = nullptr)
+      : leds_{a, b, c, d, e, f, g, h} {
+    while (n_ < 8 && leds_[n_]) n_++;
+  }
+  void begin() {}
+  void on() { for (uint8_t i = 0; i < n_; i++) leds_[i]->on(); }
+  void off() { for (uint8_t i = 0; i < n_; i++) leds_[i]->off(); }
+  void toggle() { if (is_lit()) off(); else on(); }
+  bool is_lit() {
+    for (uint8_t i = 0; i < n_; i++) if (leds_[i]->is_lit()) return true;
+    return false;
+  }
+  float brightness() { return n_ ? leds_[0]->brightness() : 0.0f; }
+  void set_brightness(float v) { for (uint8_t i = 0; i < n_; i++) leds_[i]->set_brightness(v); }
+  float max_power() { return n_ ? leds_[0]->max_power() : 1.0f; }
+  void set_max_power(float v) { for (uint8_t i = 0; i < n_; i++) leds_[i]->set_max_power(v); }
+  void blink(long times = -1, float on_time = 0.5f, float off_time = -1.0f, float stagger = 0.0f,
+             bool background = false) {
+    if (off_time < 0) off_time = on_time;
+    start_(FX_BLINK, times, seconds_to_ms(on_time), seconds_to_ms(off_time), stagger, background);
+  }
+  void pulse(long times = -1, float fade_time = 1.0f, float stagger = 0.0f, bool background = false) {
+    unsigned long f = seconds_to_ms(fade_time);
+    start_(FX_PULSE, times, f, f, stagger, background);
+  }
+
+ private:
+  void start_(uint8_t kind, long times, unsigned long a, unsigned long b, float stagger, bool background) {
+    for (uint8_t i = 0; i < n_; i++)
+      leds_[i]->start_effect(kind, times, a, b, seconds_to_ms(stagger * i), background, false);
+    if (background) return;
+    for (;;) {
+      bool busy = false;
+      for (uint8_t i = 0; i < n_; i++) busy = busy || leds_[i]->effect_running();
+      if (!busy) return;
+      run_background();
+    }
+  }
+  Led* leds_[8];
+  uint8_t n_ = 0;
 };
 
 class Buzzer {
@@ -517,7 +631,7 @@ class Button {
     unsigned long start = ::millis();
     while (is_pressed() != pressed) {
       if (timeout >= 0 && ::millis() - start >= seconds_to_ms(timeout)) return false;
-      delay(5);
+      wait_ms(5);
     }
     last_ = pressed;
     changed_at_ = ::millis();

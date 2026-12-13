@@ -48,9 +48,26 @@ COMPONENTS = {
             "off": ([], VOID),
             "toggle": ([], VOID),
             # blocking: flash `times` times, off_time defaults to on_time
-            "blink": ([("times", "1"), ("on_time", "0.5"), ("off_time", "-1")], VOID),
-            # blocking: fade up then down `times` times, each fade taking fade_time seconds
-            "pulse": ([("times", "1"), ("fade_time", "1.0")], VOID),
+            # times=None: once, or forever with background=True (which returns straight away)
+            "blink": ([("times", "-1"), ("on_time", "0.5"), ("off_time", "-1"), ("background", "false")], VOID),
+            # fade up then down `times` times, each fade taking fade_time seconds
+            "pulse": ([("times", "-1"), ("fade_time", "1.0"), ("background", "false")], VOID),
+        },
+        "props": {"is_lit": (BOOL, False), "brightness": (FLOAT, True), "max_power": (FLOAT, True)},
+    },
+    "LedGroup": {
+        # LedGroup(*leds): up to 8 Leds controlled together; the Nano gets pointers to them
+        "sig": "LedGroup(*leds)",
+        "ctor": [("led1", None, "Led")] + [(f"led{i}", "nullptr", "Led") for i in range(2, 9)],
+        "pins": [],
+        "methods": {
+            "on": ([], VOID),
+            "off": ([], VOID),
+            "toggle": ([], VOID),
+            # stagger: seconds between each Led starting (a wave)
+            "blink": ([("times", "-1"), ("on_time", "0.5"), ("off_time", "-1"), ("stagger", "0"),
+                       ("background", "false")], VOID),
+            "pulse": ([("times", "-1"), ("fade_time", "1.0"), ("stagger", "0"), ("background", "false")], VOID),
         },
         "props": {"is_lit": (BOOL, False), "brightness": (FLOAT, True), "max_power": (FLOAT, True)},
     },

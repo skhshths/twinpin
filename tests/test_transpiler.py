@@ -157,7 +157,25 @@ class Components(unittest.TestCase):
         self.assertIn("long n", code)  # clamp of whole numbers stays a whole number
 
     def test_pulse(self):
-        self.assertIn("led.pulse(3, 0.5);", t("led = Led(9)\nled.pulse(3, fade_time=0.5)\n").code)
+        r = t("led = Led(13)\nled.pulse(3, fade_time=0.5)\n")
+        self.assertIn("led.pulse(3, 0.5);", r.code)
+        self.assertTrue(any("PWM" in w for w in r.warnings))  # 13 can't dim
+        self.assertNotIn("run_background", r.code)  # no background: no extra code
+
+    def test_background_and_group(self):
+        code = t("a = Led(5)\nb = Led(6)\nc = Led(9)\nbutton = Button(3)\n"
+                 "leds = LedGroup(a, b, c)\nleds.pulse(stagger=0.3, background=True)\n"
+                 "a.blink(background=True)\n"
+                 "while True:\n    if button.just_pressed:\n        leds.off()\n    sleep(0.1)\n").code
+        self.assertIn("twinpin::LedGroup leds(&a, &b, &c);", code)
+        self.assertIn("leds.pulse(-1, 1.0, 0.3, true);", code)
+        self.assertIn("a.blink(-1, 0.5, -1, true);", code)
+        self.assertIn("twinpin::run_background();", code)
+        self.assertIn("twinpin::wait_ms(100);", code)  # not delay(), which would freeze effects
+
+    def test_group_needs_leds(self):
+        with self.assertRaises(TranspileError):
+            t("b = Button(2)\ng = LedGroup(b)\n")
 
     def test_button_edges(self):
         code = t("b = Button(2)\nwhile True:\n    if b.just_pressed:\n        pass\n"

@@ -8,6 +8,8 @@ CHANGES = [
         ("map_range", "map_range(value, 0, 1, 0, 180)", "rescale a number from one range to another"),
         ("clamp", "clamp(value, low, high)", "keep a number between low and high"),
         ("tp new", "tp new [NAME] [-t TEMPLATE]", "make an empty script, or one from a template (tp new --list)"),
+        ("background", "led.pulse(background=True)", "blink/pulse keep running while your code carries on"),
+        ("LedGroup", "LedGroup(a, b, c).pulse(stagger=0.3)", "control several Leds as one; stagger makes a wave"),
         ("just_pressed", "if button.just_pressed:", "True once per press (new name for was_pressed, which still works)"),
         ("just_released", "if button.just_released:", "True once each time the button is let go"),
         ("tp flash", "tp flash", "no file given: flashes the last script you flashed again"),
